@@ -1,0 +1,14 @@
+# Runtime secrets and local configuration
+.env
+.env.*
+!.env.example
+
+# Runtime database and SQLite sidecar files
+**/data/*.sqlite
+**/data/*.sqlite-*
+**/data/*.db
+
+# Dependencies and generated files
+node_modules/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,12 @@
+Name each image exactly like this (.png, .jpg or .webp):
+shibuya  = Shibuya
+shiganshina  = Shiganshina
+soul-society  = Soul Society
+hidden-leaf  = Hidden Leaf
+natagumo  = Mount Natagumo
+public-safety  = Public Safety HQ
+jeju-island  = Jeju Island
+the-pit  = The Pit
+tachikawa-base  = Tachikawa Base
+ua-high  = U.A. Training Ground
+aureole  = Aureole

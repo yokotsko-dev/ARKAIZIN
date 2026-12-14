@@ -1,0 +1,15 @@
+THREE GATES — GOOGLE SIGN-IN LOCAL TEST
+
+1. Close any old Three Gates server/terminal window first.
+2. In Google Cloud > Google Auth Platform > Clients, confirm the Web OAuth client has:
+   Authorized JavaScript origin: http://localhost:3000
+3. No Authorized redirect URI is required for this project's Google Identity Services popup flow.
+4. If the OAuth app is in Testing mode, add your Google account under Audience > Test users.
+5. Double-click start-google-local.bat.
+6. Open http://localhost:3000 if the browser does not open automatically.
+
+The launcher sets GOOGLE_CLIENT_ID for the server process. The ID is a public OAuth client identifier,
+not a client secret. Do not publish or share any client secret.
+
+Guest Mode remains available. Google login creates/syncs an online account only when sign-in succeeds.
+This is a local test; it does not deploy the game to production hosting.
