@@ -1,1 +1,16 @@
-{"name":"arena-game","version":"0.1.0","type":"module","scripts":{"test":"node --test","start":"node server/serve.js","pack":"node tools/pack.mjs"}}
+{
+  "name": "arena-game",
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "start": "node --env-file=.env server/serve.js",
+    "pack": "node tools/pack.mjs"
+  },
+  "dependencies": {
+    "@libsql/client": "^0.15.15"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  }
+}

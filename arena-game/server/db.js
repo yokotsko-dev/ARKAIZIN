@@ -1,5 +1,6 @@
 // Server-side accounts, saves, gacha pulls, and PvE progression backed by Node's built-in SQLite.
 import { DatabaseSync } from 'node:sqlite';
+import { Worker } from 'node:worker_threads';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -15,6 +16,55 @@ import { recordGoalEvent, claimGoal as claimConfiguredGoal } from '../src/engine
 
 const fail = msg => { throw Object.assign(new Error(msg), { user: true }); };
 
+
+// Preserve the existing synchronous store contract while executing SQL on Turso.
+// All remote I/O runs in a worker; the game server's existing db.prepare().get/all/run
+// call sites therefore need no invasive async rewrite.
+class TursoDatabaseSync {
+  constructor(url, authToken) {
+    if (!url || !authToken) throw new Error('TURSO_DATABASE_URL and TURSO_AUTH_TOKEN are required.');
+    this.shared = new SharedArrayBuffer(8 + 32 * 1024 * 1024);
+    this.header = new Int32Array(this.shared, 0, 2);
+    this.bytes = new Uint8Array(this.shared, 8);
+    this.worker = new Worker(new URL('./turso-sync-worker.js', import.meta.url), {
+      workerData: { url, authToken, shared: this.shared },
+    });
+    this.waitForResponse('Connecting to Turso');
+  }
+
+  waitForResponse(label) {
+    const status = Atomics.load(this.header, 0);
+    if (status === 0) {
+      const wait = Atomics.wait(this.header, 0, 0, 60000);
+      if (wait === 'timed-out') throw new Error(`${label} timed out after 60 seconds.`);
+    }
+    const length = Atomics.load(this.header, 1);
+    const payload = JSON.parse(new TextDecoder().decode(this.bytes.subarray(0, length)));
+    Atomics.store(this.header, 0, 0);
+    Atomics.store(this.header, 1, 0);
+    if (payload.error) throw new Error(`Turso: ${payload.error}`);
+    return payload.result ?? payload;
+  }
+
+  request(message) {
+    Atomics.store(this.header, 0, 0);
+    Atomics.store(this.header, 1, 0);
+    this.worker.postMessage(message);
+    return this.waitForResponse('Turso query');
+  }
+
+  prepare(sql) {
+    return {
+      get: (...args) => this.request({ op: 'get', sql, args }),
+      all: (...args) => this.request({ op: 'all', sql, args }),
+      run: (...args) => this.request({ op: 'run', sql, args }),
+    };
+  }
+
+  exec(sql) { return this.request({ op: 'exec', sql }); }
+  close() { this.worker.terminate(); }
+}
+
 // ADMIN_EMAIL may hold several Google emails separated by commas (e.g. "me@gmail.com,friend@gmail.com").
 const ADMIN_EMAILS = String(process.env.ADMIN_EMAIL || 'yokotsko@gmail.com').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
 const ADMIN_EMAIL = ADMIN_EMAILS[0];
@@ -24,7 +74,9 @@ const characterReleased = (config, id, at) => { const m=characterMetaFor(config,
 
 export function createStore(dbPath = 'data/game.sqlite') {
   if (dbPath !== ':memory:') mkdirSync(dirname(dbPath), { recursive: true });
-  const db = new DatabaseSync(dbPath);
+  const db = process.env.TURSO_DATABASE_URL
+    ? new TursoDatabaseSync(process.env.TURSO_DATABASE_URL, process.env.TURSO_AUTH_TOKEN)
+    : new DatabaseSync(dbPath);
   // Build 51 used username/password tables. Account data is intentionally reset for
   // this Google-only auth migration; offline browser saves remain separate in localStorage.
   const existingTables = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map(row => row.name));
