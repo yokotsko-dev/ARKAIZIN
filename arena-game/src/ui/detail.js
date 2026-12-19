@@ -8,7 +8,11 @@ const dtPassive = { Aqua:'Tidebound: can never be stunned or debuffed (no stun, 
 const dtEl = (tag, text = '', cls = '') => Object.assign(document.createElement(tag), { textContent: text, className: cls });
 const nm = (c, i, label) => c.names ? `${label}: ${c.names[i]}` : label;
 // Puts art/<folder>/<id>.(png|jpg|webp) behind a node. Missing images just don't draw, so the plain card is the placeholder.
-export const dtArt = (node, id, folder = 'characters') => { node.style.backgroundImage = 'linear-gradient(transparent 45%,#000c),' + ['png', 'jpg', 'webp'].map(x => `url(assets/${folder}/${id}.${x})`).join(); return node; };
+export const dtArt = (node, id, folder = 'characters') => {
+  const grad = folder === 'characters' ? 'linear-gradient(transparent 62%,#000b)' : 'linear-gradient(transparent 45%,#000c)';
+  node.style.backgroundImage = `${grad},` + ['png', 'jpg', 'webp'].map(x => `url(assets/${folder}/${id}.${x})`).join();
+  return node;
+};
 // Buffs and debuffs on a live unit, each with a plain explanation. arenaList is the current match's arenas.
 export function dtEffects(u, arenaList = arenas) {
   const out = [], add = (good, name, text) => out.push({ good, name, text });
@@ -91,7 +95,11 @@ export function dtPanel(c, arenaList) {
   const home = arenas.find(a => a.anime === c.anime);
   const pic = dtEl('div', '', 'dt-art'); pic.style.display = 'none';
   for (const x of ['png', 'jpg', 'webp']) { const im = new Image(); im.onload = () => { pic.style.backgroundImage = `url(${im.src})`; pic.style.display = 'block'; }; im.src = `assets/characters/${c.characterId}.${x}`; }
-  box.append(pic, dtEl('h3', c.name), dtEl('small', dtAnime[c.anime] ?? c.anime), stats, row('Role', dtRole[c.element]), row('Element passive', dtPassive[c.element]),
+  const head = dtEl('div', '', 'dt-head');
+  const headInfo = dtEl('div', '', 'dt-head-info');
+  headInfo.append(dtEl('h3', c.name), dtEl('small', dtAnime[c.anime] ?? c.anime), stats);
+  head.append(pic, headInfo);
+  box.append(head, row('Role', dtRole[c.element]), row('Element passive', dtPassive[c.element]),
     row(nm(c, 0, 'Attack'), c.atkStyle ? attacks[c.atkStyle].text : 'Not set yet', c.why?.[0]),
     row(nm(c, 1, 'Defense'), c.defStyle ? defenses[c.defStyle].text : 'Not set yet', c.why?.[1]),
     row(nm(c, 2, 'Signature'), c.perk ? perkText[c.perk] : 'Not set yet', c.why?.[2]),

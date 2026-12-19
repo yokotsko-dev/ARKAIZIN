@@ -93,7 +93,9 @@ export async function adminScreen(root) {
   root.replaceChildren(
     h('section', { class: 'banner adm-head' },
       h('h2', { text: 'لوحة التحكم' }),
-      h('p', { class: 'note', text: 'الشخصيات: مين ظاهر وفين وبكام. البانرات: امتى ينزل وفيه مين. أي تغيير ماينفذش غير لما تدوس "حفظ".' })),
+      h('p', { class: 'note', text: 'الشخصيات: مين ظاهر وفين وبكام. البانرات: امتى ينزل وفيه مين. أي تغيير ماينفذش غير لما تدوس "حفظ".' }),
+      h('div', { class: 'adm-actions' },
+        h('button', { type: 'button', class: 'main', text: '🎬 Animation Studio (استوديو اختبار الأنيميشن)', onclick: () => { location.hash = '#studio'; } }))),
     tabs, body);
   activate(0);
 }

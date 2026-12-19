@@ -16,9 +16,12 @@ import { dtShow, dtArt } from './detail.js';
 import { cardFace } from './cardface.js';
 import { sfxMuted, sfxToggle, sfxMusicMuted, sfxMusicToggle, sfxMusicMode, sfxLoadVoiceMap } from './sfx.js';
 import { adminScreen } from './admin.js';
+import { adminStudioScreen } from './studio.js';
 import { isHiddenFor, loadVisibility } from './visibility.js';
+import { envClear } from './fx/env.js';
+import { riftRunScreen } from './riftRun.js';
 
-const screens = { home:'Home', profile:'Profile', friends:'Friends', offline:'Offline', draft:'Draft', online:'Online', decks:'Decks', collection:'Collection', gacha:'Gacha', options:'Settings', admin:'Admin' };
+const screens = { home:'Home', profile:'Profile', friends:'Friends', offline:'Offline', rift:'Rift Tag Run', draft:'Draft', online:'Online', decks:'Decks', collection:'Collection', gacha:'Gacha', options:'Settings', admin:'Admin', studio:'Studio' };
 const appAnime = { jjk:'Jujutsu Kaisen', aot:'Attack on Titan', bleach:'Bleach', naruto:'Naruto', ds:'Demon Slayer', csm:'Chainsaw Man', sl:'Solo Leveling', gachiakuta:'Gachiakuta', kaiju8:'Kaiju No. 8', mha:'My Hero Academia', frieren:'Frieren: Beyond Journey’s End' };
 const colFilter = { q: '', own: 'all', rar: 'all', elem: 'all', anime: 'all' };
 const el = (tag, text = '', cls = '') => Object.assign(document.createElement(tag), { textContent: text, className: cls });
@@ -107,6 +110,7 @@ const appSvgPaths = {
   collection: 'M3 5c3.5 0 6.5.9 9 2.5C14.5 5.9 17.5 5 21 5v13c-3.5 0-6.5.9-9 2.5C9.5 18.9 6.5 18 3 18V5zm2 2.1v9c2.4.2 4.5.9 6 1.9V9c-1.5-1-3.6-1.7-6-1.9zm14 0c-2.4.2-4.5.9-6 1.9v9c1.5-1 3.6-1.7 6-1.9v-9z',
   options: 'M19.4 13a7.7 7.7 0 000-2l2-1.5-2-3.4-2.3.9a7.3 7.3 0 00-1.7-1L15 3.5h-4l-.4 2.5a7.3 7.3 0 00-1.7 1l-2.3-.9-2 3.4 2 1.5a7.7 7.7 0 000 2l-2 1.5 2 3.4 2.3-.9a7.3 7.3 0 001.7 1l.4 2.5h4l.4-2.5a7.3 7.3 0 001.7-1l2.3.9 2-3.4-2-1.5zM13 15.2a3.2 3.2 0 110-6.4 3.2 3.2 0 010 6.4z',
   admin: 'M12 2l8 4v6c0 5-3.4 9.5-8 10-4.6-.5-8-5-8-10V6l8-4zm-1 6v5h2V8h-2zm0 7v2h2v-2h-2z',
+  studio: 'M4 5a2 2 0 012-2h12a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2V5zm6 3.5v7l6-3.5-6-3.5z',
   offline: 'M20.6 3.4l-5.2.9-7.1 7.1-2-2-1.4 1.4 2.5 2.5-3.9 3.9 1.4 1.4 3.9-3.9 2.5 2.5 1.4-1.4-2-2 7.1-7.1.8-3.3zM5.6 5.6l3.2 3.2-1.4 1.4L4.2 7V4.2H7l1.8 1.8-1.4 1.4-1.8-1.8zm12.8 12.8l-3.2-3.2 1.4-1.4 3.2 3.2v2.8H17l-1.8-1.8 1.4-1.4 1.8 1.8z',
   online: 'M12 2L4 5.5v6.2c0 5 3.4 9.6 8 10.8 4.6-1.2 8-5.8 8-10.8V5.5L12 2zm0 3.2l5 2.2v4.3c0 3.6-2.2 6.9-5 8-2.8-1.1-5-4.4-5-8V7.4l5-2.2zm0 3.1l-2.6 4.2h5.2L12 8.3z',
   draft: 'M4 5h9v13H4V5zm2 2v9h5V7H6zm9-2h5v13h-5v-2h3V7h-3V5z',
@@ -177,10 +181,9 @@ function render() {
   }
   nav.style.display = '';
   const requestedId = location.hash.slice(1);
-  const id = screens[requestedId] && (requestedId !== 'admin' || isAdmin()) ? requestedId : 'home';
-  if (!['offline', 'online', 'draft'].includes(id)) sfxMusicMode('menu');
-  const adminLink = nav.querySelector('[data-admin-link]');
-  if (adminLink) adminLink.style.display = isAdmin() ? '' : 'none';
+  const id = screens[requestedId] && ((requestedId !== 'admin' && requestedId !== 'studio') || isAdmin()) ? requestedId : 'home';
+  if (!['offline', 'online', 'draft', 'studio'].includes(id)) sfxMusicMode('menu');
+  nav.querySelectorAll('[data-admin-link]').forEach(link => { link.style.display = isAdmin() ? '' : 'none'; });
   const sub = {
     profile: 'Your player identity & ARK-ID',
     friends: 'Add friends & manage invitations',
@@ -192,6 +195,7 @@ function render() {
     gacha: 'Three Gates · Summon & Shard Shop',
     options: 'Account, custom art & voices',
     admin: 'Manage pools, banners & rates',
+    studio: 'Test character combat animations & VFX',
   };
 
   if (id === 'home') {
@@ -238,7 +242,7 @@ function render() {
     const lobby = el('section', '', 'lobby-grid');
     const rail = el('aside', '', 'lobby-rail');
     const railKeys = ['decks', 'friends', 'collection', 'options'];
-    if (isAdmin()) railKeys.push('admin');
+    if (isAdmin()) railKeys.push('admin', 'studio');
     for (const k of railKeys) {
       const a = Object.assign(el('a', '', 'rail-btn'), { href: `#${k}`, title: sub[k] });
       const ico = el('span', '', 'rail-ico');
@@ -385,14 +389,17 @@ function render() {
   else if (id === 'profile') { const root = el('div'); profileScreen(root); main.append(root); }
   else if (id === 'friends') { const root = el('div'); main.append(root); friendsScreen(root); }
   else if (id === 'offline') { const root = el('div'); battle(root); main.append(root); }
+  else if (id === 'rift') { const root = el('div'); riftRunScreen(root); main.append(root); }
   else if (id === 'draft') { const root = el('div'); draftScreen(root); main.append(root); }
   else if (id === 'online') { const root = el('div'); onlineScreen(root); main.append(root); }
   else if (id === 'gacha') { const root = el('div'); gachaScreen(root); main.append(root); }
   else if (id === 'decks') { const root = el('div'); deckScreen(root); main.append(root); }
   else if (id === 'options') { const root = el('div'); artScreen(root); main.append(root); }
   else if (id === 'admin') { const root = el('div'); main.append(root); adminScreen(root); }
+  else if (id === 'studio') { const root = el('div'); main.append(root); adminStudioScreen(root); }
   else main.append(el('p', 'Not built yet.'));
   main.append(grid);
+  if (!main.querySelector('.bt-root')) envClear();
 }
 
 const navEl = document.querySelector('nav');
@@ -406,7 +413,7 @@ const navBrand = Object.assign(el('span', '', 'nav-brand'), {
 navBrand.append(appLogoSvg(true));
 navEl.append(navBrand, ...Object.entries(screens).map(([k, v]) => {
   const a = Object.assign(el('a', v), { href: `#${k}` });
-  if (k === 'admin') { a.dataset.adminLink = 'true'; a.style.display = 'none'; }
+  if (k === 'admin' || k === 'studio') { a.dataset.adminLink = 'true'; a.style.display = 'none'; }
   return a;
 }));
 const musicBtn = el('button', sfxMusicMuted() ? 'Music: Off' : 'Music: On', 'nav-sfx');

@@ -12,7 +12,7 @@ export function createMatch(arenas, decks, first = 0) {
     players: decks.map((d, i) => {
       if (new Set(d.map(c => c.characterId)).size !== d.length) throw new Error('One version per character');
       const n = Math.min(d.length, i !== first ? (P.secondStartHand ?? P.startHand) : P.startHand);
-      return { core: P.coreHp, hand: d.slice(0, n), deck: d.slice(n), board: [], discard: [] };
+      return { core: P.coreHp, hand: d.slice(0, n), deck: d.slice(n), board: [], discard: [], ...(Array.isArray(d[0]?.__riftDecks) ? { decks: d[0].__riftDecks, activeDeck: 0, switchedTurn: -1 } : {}) };
     }) };
 }
 const need = (ok, msg) => { if (!ok) throw new Error(msg); };
@@ -31,6 +31,20 @@ export function apply(state, cmd) {
   const s = structuredClone(state);
   need(!s.winner && s.winner !== 0, 'Match is over');
   const me = s.players[s.turn], foe = s.players[1 - s.turn];
+  if (cmd.type === 'switchDeck') {
+    need(Array.isArray(me.decks) && me.decks.length === 2, 'This match has no tag decks');
+    need(me.switchedTurn !== s.turnNo, 'Already switched decks this turn');
+    const free = !!me.riftRelics?.includes('borrowed-core') && me.core < 80 && me.borrowedCoreTurn !== s.turnNo;
+    need(s.actions > 0 || free, 'No Actions left');
+    const next = 1 - me.activeDeck;
+    me.decks[me.activeDeck] = { hand: me.hand, deck: me.deck, discard: me.discard };
+    const zone = me.decks[next];
+    need(zone && Array.isArray(zone.hand), 'Destination deck is unavailable');
+    me.hand = zone.hand; me.deck = zone.deck; me.discard = zone.discard;
+    me.activeDeck = next; me.switchedTurn = s.turnNo; if(free) me.borrowedCoreTurn=s.turnNo; else s.actions--;
+    if(me.riftRelics?.includes('twin-resonance')) { const strongest=[...me.board].sort((a,b)=>b.atk-a.atk)[0]; if(strongest&&me.twinResonanceTurn!==s.turnNo){strongest.atk+=6;me.twinResonanceTurn=s.turnNo;} }
+    return s;
+  }
   const atkBefore = new Map();
   for (const p of s.players) for (const x of p.board) if (x.element === 'Aqua') atkBefore.set(x.uid, x.atk);
   const beforeDiscard = [s.players[0].discard.length, s.players[1].discard.length];
@@ -83,6 +97,9 @@ export function apply(state, cmd) {
       if (savior) return;
       owner.board.splice(owner.board.indexOf(unit), 1);
       owner.discard.push(unit);
+      if(owner.riftRelics?.includes('echo-draft') && !unit.isEcho && owner.echoTurn!==s.turnNo && count(owner,unit.arena)<C.slotsPerArena){
+        owner.echoTurn=s.turnNo; owner.board.push({uid:s.nextUid++,name:'Echo',characterId:`echo-${unit.uid}`,anime:unit.anime,element:unit.element,arena:unit.arena,hp:1,maxHp:1,atk:0,used:true,defending:false,isEcho:true});
+      }
       const other = s.players[1 - s.players.indexOf(owner)];
       through(unit, () => hooks[unit.perk]?.onDie?.({ s, owner, foe: other, unit, hit }));
     }
@@ -151,6 +168,7 @@ export function apply(state, cmd) {
     me.board.push({ ...card, uid: s.nextUid++, arena: cmd.arena, maxHp: card.hp, used: true, defending: false });
     if (me.deck.length) me.hand.push(me.deck.shift());
     const placed = me.board.at(-1);
+    if(me.riftRelics?.includes('first-blood')&&!me.firstBloodUsed){placed.atk+=5;me.firstBloodUsed=true;}
     s.plays -= price;
     through(placed, () => { hooks[placed.perk]?.play?.({ s, me, foe, u: placed, hit }); fire(s, me, placed, 'play', hit); });
     spring(placed);
@@ -206,6 +224,7 @@ export function apply(state, cmd) {
       }
     }
     if (t.perk === 'counter' && t.defending && t.hp > 0) hit(me, u, 15);
+    if(me.riftRelics?.includes('overdrive-cleave')){me.riftAttackTurn??={turn:s.turnNo,count:0};if(me.riftAttackTurn.turn!==s.turnNo)me.riftAttackTurn={turn:s.turnNo,count:0};me.riftAttackTurn.count++;if(me.riftAttackTurn.count===2){for(const ar of [u.arena-1,u.arena+1])if(ar>=0&&ar<C.arenas){for(const adjacent of [...foe.board].filter(x=>x.arena===ar))hit(foe,adjacent,Math.ceil(dealt/2));}}}
     through(u, () => fire(s, me, u, 'attack', hit));
     if (t.hp <= 0) through(u, () => fire(s, me, u, 'kill', hit)); else through(t, () => fire(s, foe, t, 'hurt', hit));
   } else if (cmd.type === 'core') {
@@ -250,5 +269,7 @@ export function previewCore(state, cmd) {
 export const coreUnlocked = s => Math.floor(s.turnNo / 2) + 1 >= P.coreUnlockTurn;
 function bonus(s, unit, kind) {
   const a = s.arenas[unit.arena];
-  return a.anime === unit.anime ? a.effect?.[kind] ?? 0 : 0;
+  const arenaBonus = a.anime === unit.anime ? a.effect?.[kind] ?? 0 : 0;
+  const riftBonus = kind === 'atk' && s.players.some(p => p.riftRelics?.includes('arena-reader') && p.board.includes(unit)) && unit.home?.[0] === unit.arena ? 2 : 0;
+  return arenaBonus + riftBonus;
 }

@@ -253,6 +253,7 @@ export function onlineScreen(root, opts = {}) {
   // Everything the battle screen needs from this file.
   const session = {
     get view() { return ses.view; },
+    envSeed: () => `${state?.code ?? ses?.code ?? 'online'}:${(ses?.view?.arenas ?? []).map(a => a.id).join(',')}`,
     send(cmd) {
       if (busy) return; busy = true;
       olApi('cmd', { token: ses.token, cmd, since: ses.version }).then(ingest).catch(e => noteOnline(box, e.message)).finally(() => { busy = false; });
